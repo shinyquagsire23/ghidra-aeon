@@ -175,7 +175,7 @@ with : i16_decoder = 4 {
 	:bt.add i16_rD, i16_rA is i16_opcode = 0x23 & i16_rD & i16_rA { i16_rD = i16_rD + i16_rA; }
 
 	:bt.j i16_rel_simm0_10 is i16_opcode = 0x24 & i16_rel_simm0_10  { goto i16_rel_simm0_10; }
-	:bt.movhi i16_rD, i16_simm0_5 is i16_opcode = 0x25 & i16_rD & i16_simm0_5 { i16_rD = i16_simm0_5 << 16; }
+	:bt.movhi i16_rD, i16_uimm0_5 is i16_opcode = 0x25 & i16_rD & i16_uimm0_5 { i16_rD = i16_uimm0_5 << 16; }
 	:bt.movi i16_rD, i16_simm0_5 is i16_opcode = 0x26 & i16_rD & i16_simm0_5 { i16_rD = i16_simm0_5; }
 
 	:bt.addi i16_rD, i16_simm0_5 is i16_opcode = 0x27 & i16_rD & i16_simm0_5 { i16_rD = i16_rD + i16_simm0_5; }
