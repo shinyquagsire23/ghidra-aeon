@@ -559,12 +559,12 @@ with : i32_decoder = 5 | i32_decoder = 6 | i32_decoder = 7 {
     		*:4 (i32_rA+i32_simm2_14_shifted2) = i32_rD;
     	}
     	:bg.sw_1 i32_simm2_14_shifted2(i32_rA),i32_rD, is i32_uimm0_2 = 1 & i32_rD & i32_rA & i32_simm2_14 [ i32_simm2_14_shifted2 = i32_simm2_14 << 2; ] { 
-    		*:4 (i32_rA+i32_simm2_14_shifted2) = i32_rD;
+    		*:2 (i32_rA+i32_simm2_14_shifted2) = i32_rD[16,16];
     	}
     	:bg.lwz i32_rD,i32_simm2_14_shifted2(i32_rA), is i32_uimm0_2 = 2 & i32_rD & i32_rA & i32_simm2_14 [ i32_simm2_14_shifted2 = i32_simm2_14 << 2; ] { 
     		i32_rD = *:4 (i32_rA+i32_simm2_14_shifted2);
     	}
-    	:bg.sh i32_simm2_14_shifted1(i32_rA),i32_rD, is i32_uimm0_2 = 3 & i32_rD & i32_rA & i32_simm2_14 [ i32_simm2_14_shifted1 = i32_simm2_14 << 2; ] { 
+    	:bg.sh i32_simm2_14_shifted1(i32_rA),i32_rD, is i32_uimm0_2 = 3 & i32_rD & i32_rA & i32_simm2_14 [ i32_simm2_14_shifted1 = (i32_simm2_14 << 2) + 2; ] { 
     		*:2 (i32_rA+i32_simm2_14_shifted1) = i32_rD[16,16];
     	}
     }
