@@ -223,15 +223,15 @@ with : i24_decoder = 0 | i24_decoder = 1 | i24_decoder = 2 | i24_decoder = 3 {
 
 	# Verified on hw
 	with : i24_opcode = 0x08 {
-		:bn.beqi i24_rD,i24_uimm10_3,i24_rel_simm2_8 is i24_uimm0_2 = 0 & i24_rD & i24_uimm10_3 & i24_rel_simm2_8 { 
-			if (i24_rD == i24_uimm10_3) goto i24_rel_simm2_8;
+		:bn.beqi i24_rD,i24_simm10_3,i24_rel_simm2_8 is i24_uimm0_2 = 0 & i24_rD & i24_simm10_3 & i24_rel_simm2_8 { 
+			if (i24_rD == i24_simm10_3) goto i24_rel_simm2_8;
 		}
 		:bn.bf i24_rel_simm2_16 is i24_uimm0_2 = 1 & i24_rel_simm2_16 {
 			local flag = F;
 	    	if (flag) goto i24_rel_simm2_16;
 		}
-		:bn.bnei i24_rD,i24_uimm10_3,i24_rel_simm2_8 is i24_uimm0_2 = 2 & i24_rD & i24_uimm10_3 & i24_rel_simm2_8 {
-			if (i24_rD != i24_uimm10_3) goto i24_rel_simm2_8;
+		:bn.bnei i24_rD,i24_simm10_3,i24_rel_simm2_8 is i24_uimm0_2 = 2 & i24_rD & i24_simm10_3 & i24_rel_simm2_8 {
+			if (i24_rD != i24_simm10_3) goto i24_rel_simm2_8;
 		}
 		:bn.bnf i24_rel_simm2_16 is i24_uimm0_2 = 3 & i24_rel_simm2_16 {
 			local flag = F;
@@ -483,8 +483,8 @@ with : i32_decoder = 5 | i32_decoder = 6 | i32_decoder = 7 {
 		:bg.bleui i32_rD,i32_uimm16_5,i32_rel_simm3_13 is i32_uimm0_3 = 1 & i32_rD & i32_uimm16_5 & i32_rel_simm3_13 {
 			if (i32_rD <= i32_uimm16_5) goto i32_rel_simm3_13;
 		}
-		:bg.beqi i32_rD,i32_uimm16_5,i32_rel_simm3_13 is i32_uimm0_3 = 2 & i32_rD & i32_uimm16_5 & i32_rel_simm3_13 {
-			if (i32_rD == i32_uimm16_5) goto i32_rel_simm3_13;
+		:bg.beqi i32_rD,i32_simm16_5,i32_rel_simm3_13 is i32_uimm0_3 = 2 & i32_rD & i32_simm16_5 & i32_rel_simm3_13 {
+			if (i32_rD == i32_simm16_5) goto i32_rel_simm3_13;
 		}
 		# invalid? hangs on hw. bg.bequi? 
 		:bg.011i i32_rD,i32_uimm16_5,i32_rel_simm3_13 is i32_uimm0_3 = 3 & i32_rD & i32_uimm16_5 & i32_rel_simm3_13 {
@@ -497,8 +497,8 @@ with : i32_decoder = 5 | i32_decoder = 6 | i32_decoder = 7 {
 		:bg.bgtui i32_rD,i32_uimm16_5,i32_rel_simm3_13 is i32_uimm0_3 = 5 & i32_rD & i32_uimm16_5 & i32_rel_simm3_13 {
 			if (i32_rD > i32_uimm16_5) goto i32_rel_simm3_13;
 		}
-		:bg.bnei i32_rD,i32_uimm16_5,i32_rel_simm3_13 is i32_uimm0_3 = 6 & i32_rD & i32_uimm16_5 & i32_rel_simm3_13 {
-			if (i32_rD != i32_uimm16_5) goto i32_rel_simm3_13;
+		:bg.bnei i32_rD,i32_simm16_5,i32_rel_simm3_13 is i32_uimm0_3 = 6 & i32_rD & i32_simm16_5 & i32_rel_simm3_13 {
+			if (i32_rD != i32_simm16_5) goto i32_rel_simm3_13;
 		}
 		# Invalid? hangs on hw. bg.bneui?
 		:bg.b111i i32_rD,i32_uimm16_5,i32_rel_simm3_13 is i32_uimm0_3 = 7 & i32_rD & i32_uimm16_5 & i32_rel_simm3_13 {
