@@ -17,6 +17,20 @@ macro fullAdd(result, left, right) {
 	result = result + carry2;
 }
 
+macro addCarry(result, left, right) {
+	local in = zext(CY);
+	local sum = left + right;
+	CY = carry(left, right) || carry(sum, in);
+	result = sum + in;
+}
+
+macro subBorrow(result, left, right) {
+	local in = zext(CY);
+	local diff = left - right;
+	CY = (left < right) || (diff < in);
+	result = diff - in;
+}
+
 macro halfSub(result, left, right) {
 	CY = left < right;
 	OV = sborrow(left, right);
@@ -95,7 +109,7 @@ i24_mB: i24_simm0_8(i24_rA) is i24_simm0_8 & i24_rA {
     export ea;
 }
 
-i24_mB_2: offs(i24_rA) is i24_simm0_8 & i24_rA [offs = i24_simm0_8 & 0xFE; ]{
+i24_mB_2: offs(i24_rA) is i24_simm0_8 & i24_rA [offs = (i24_simm0_8 >> 1) << 1; ]{
     local ea = i24_rA + offs;
     export ea;
 }
@@ -160,7 +174,7 @@ with : i16_decoder = 4 {
 
 		:bt.jalr i16_rD is i16_uimm0_5 = 0x8 & i16_rD {
 			local ea = i16_rD;
-		    r9 = inst_next + 2;
+		    r9 = inst_next;
 		    call [ea];
 		}
 		:bt.jr i16_rD is i16_uimm0_5 = 0x9 & i16_rD {
@@ -172,13 +186,13 @@ with : i16_decoder = 4 {
 	}
 
 	:bt.mov i16_rD, i16_rA is i16_opcode = 0x22 & i16_rD & i16_rA { i16_rD = i16_rA; }
-	:bt.add i16_rD, i16_rA is i16_opcode = 0x23 & i16_rD & i16_rA { i16_rD = i16_rD + i16_rA; }
+	:bt.add i16_rD, i16_rA is i16_opcode = 0x23 & i16_rD & i16_rA { CY = carry(i16_rD, i16_rA); i16_rD = i16_rD + i16_rA; }
 
 	:bt.j i16_rel_simm0_10 is i16_opcode = 0x24 & i16_rel_simm0_10  { goto i16_rel_simm0_10; }
-	:bt.movhi i16_rD, i16_simm0_5 is i16_opcode = 0x25 & i16_rD & i16_simm0_5 { i16_rD = i16_simm0_5 << 16; }
+	:bt.movhi i16_rD, i16_uimm0_5 is i16_opcode = 0x25 & i16_rD & i16_uimm0_5 { i16_rD = i16_uimm0_5 << 16; }
 	:bt.movi i16_rD, i16_simm0_5 is i16_opcode = 0x26 & i16_rD & i16_simm0_5 { i16_rD = i16_simm0_5; }
 
-	:bt.addi i16_rD, i16_simm0_5 is i16_opcode = 0x27 & i16_rD & i16_simm0_5 { i16_rD = i16_rD + i16_simm0_5; }
+	:bt.addi i16_rD, i16_simm0_5 is i16_opcode = 0x27 & i16_rD & i16_simm0_5 { local imm:4 = i16_simm0_5; CY = carry(i16_rD, imm); i16_rD = i16_rD + imm; }
 }
 
 # 0C 81 10 bn.sw 0x10(r1),r4 0b000100 00100 00001 000011 00
@@ -199,7 +213,8 @@ with : i24_decoder = 0 | i24_decoder = 1 | i24_decoder = 2 | i24_decoder = 3 {
 	:bn.op0_3 i24_rD,i24_rA,i24_simm0_8 is i24_opcode = 0x00 & i24_uimm0_2 = 3 & i24_rD & i24_rA & i24_simm0_8 {}
 
 	:bn.movhi_2 i24_rD, i24_iK13 is i24_opcode = 0x1 & i24_rD & i24_iK13 { i24_rD = i24_iK13 << 16; }
-	:bn.lh i24_rD,i24_mB_2 is i24_opcode = 0x02 & i24_rD & i24_mB_2 { i24_rD[0,16] = 0; i24_rD[16,16] = *:2 i24_mB_2; }
+	:bn.lhs i24_rD,i24_mB_2 is i24_opcode = 0x02 & i24_bit0 = 0 & i24_rD & i24_mB_2 { i24_rD = sext(*:2 i24_mB_2); }
+	:bn.lhz i24_rD,i24_mB_2 is i24_opcode = 0x02 & i24_bit0 = 1 & i24_rD & i24_mB_2 { i24_rD = zext(*:2 i24_mB_2); }
 
 	with : i24_opcode = 0x03 {
 		:bn.sw i24_mB,i24_rD is i24_uimm0_2 = 0 & i24_rD & i24_mB { *:4 i24_mB = i24_rD; }
@@ -216,22 +231,22 @@ with : i24_decoder = 0 | i24_decoder = 1 | i24_decoder = 2 | i24_decoder = 3 {
 	:bn.sbz i24_mB,i24_rD is i24_opcode = 0x06 & i24_rD & i24_mB { *:1 i24_mB = i24_rD[24,8]; }
 
 	# OP_R2_BN_ADDI_PFX 0x07
-	:bn.addi i24_rD, i24_rA, i24_simm0_8 is i24_opcode = 0x07 & i24_rD & i24_rA & i24_simm0_8 { i24_rD = i24_rA + i24_simm0_8; }
+	:bn.addi i24_rD, i24_rA, i24_simm0_8 is i24_opcode = 0x07 & i24_rD & i24_rA & i24_simm0_8 { local imm:4 = i24_simm0_8; CY = carry(i24_rA, imm); i24_rD = i24_rA + imm; }
 
 	#:bn.op08 i24_rD, i24_rA, i24_simm0_8 is i24_opcode = 0x08 & i24_rD & i24_rA & i24_simm0_8 { }
 	#:bn.op09 i24_rD, i24_rA, i24_simm0_8 is i24_opcode = 0x09 & i24_rD & i24_rA & i24_simm0_8 { }
 
 	# Verified on hw
 	with : i24_opcode = 0x08 {
-		:bn.beqi i24_rD,i24_uimm10_3,i24_rel_simm2_8 is i24_uimm0_2 = 0 & i24_rD & i24_uimm10_3 & i24_rel_simm2_8 { 
-			if (i24_rD == i24_uimm10_3) goto i24_rel_simm2_8;
+		:bn.beqi i24_rD,i24_simm10_3,i24_rel_simm2_8 is i24_uimm0_2 = 0 & i24_rD & i24_simm10_3 & i24_rel_simm2_8 { 
+			if (i24_rD == i24_simm10_3) goto i24_rel_simm2_8;
 		}
 		:bn.bf i24_rel_simm2_16 is i24_uimm0_2 = 1 & i24_rel_simm2_16 {
 			local flag = F;
 	    	if (flag) goto i24_rel_simm2_16;
 		}
-		:bn.bnei i24_rD,i24_uimm10_3,i24_rel_simm2_8 is i24_uimm0_2 = 2 & i24_rD & i24_uimm10_3 & i24_rel_simm2_8 {
-			if (i24_rD != i24_uimm10_3) goto i24_rel_simm2_8;
+		:bn.bnei i24_rD,i24_simm10_3,i24_rel_simm2_8 is i24_uimm0_2 = 2 & i24_rD & i24_simm10_3 & i24_rel_simm2_8 {
+			if (i24_rD != i24_simm10_3) goto i24_rel_simm2_8;
 		}
 		:bn.bnf i24_rel_simm2_16 is i24_uimm0_2 = 3 & i24_rel_simm2_16 {
 			local flag = F;
@@ -244,19 +259,19 @@ with : i24_decoder = 0 | i24_decoder = 1 | i24_decoder = 2 | i24_decoder = 3 {
 		:bn.blesi i24_rD,i24_simm10_3,i24_rel_simm2_8 is i24_uimm0_2 = 0 & i24_rD & i24_simm10_3 & i24_rel_simm2_8 {
 			if (i24_rD s<= i24_simm10_3) goto i24_rel_simm2_8;
 		}
-		:bn.bleui i24_rD,i24_uimm10_3,i24_rel_simm2_8 is i24_uimm0_2 = 1 & i24_rD & i24_uimm10_3 & i24_rel_simm2_8 {
-			if (i24_rD <= i24_uimm10_3) goto i24_rel_simm2_8;
+		:bn.bleui i24_rD,i24_simm10_3,i24_rel_simm2_8 is i24_uimm0_2 = 1 & i24_rD & i24_simm10_3 & i24_rel_simm2_8 {
+			if (i24_rD <= i24_simm10_3) goto i24_rel_simm2_8;
 		}
 		:bn.bgtsi i24_rD,i24_simm10_3,i24_rel_simm2_8 is i24_uimm0_2 = 2 & i24_rD & i24_simm10_3 & i24_rel_simm2_8 {
 			if (i24_rD s> i24_simm10_3) goto i24_rel_simm2_8;
 		}
-		:bn.bgtui i24_rD,i24_uimm10_3,i24_rel_simm2_8 is i24_uimm0_2 = 3 & i24_rD & i24_uimm10_3 & i24_rel_simm2_8 {
-			if (i24_rD > i24_uimm10_3) goto i24_rel_simm2_8;
+		:bn.bgtui i24_rD,i24_simm10_3,i24_rel_simm2_8 is i24_uimm0_2 = 3 & i24_rD & i24_simm10_3 & i24_rel_simm2_8 {
+			if (i24_rD > i24_simm10_3) goto i24_rel_simm2_8;
 		}
 	}
 
 	:bn.jal i24_rel_iK18 is i24_opcode = 0xA & i24_rel_iK18 {
-		r9 = inst_next + 3;
+		r9 = inst_next;
 	    call i24_rel_iK18;
 	}
 	:bn.j i24_rel_iK18 is i24_opcode = 0xB & i24_rel_iK18 { goto i24_rel_iK18; }
@@ -274,10 +289,10 @@ with : i24_decoder = 0 | i24_decoder = 1 | i24_decoder = 2 | i24_decoder = 3 {
 		:bn.divu i24_rD, i24_rA, i24_rB is i24_uimm0_3 = 1 & i24_rD & i24_rA & i24_rB { i24_rD = i24_rA / i24_rB; }
 		:bn.mulu i24_rD, i24_rA, i24_rB is i24_uimm0_3 = 2 & i24_rD & i24_rA & i24_rB { i24_rD = i24_rA * i24_rB; }
 		:bn.muls i24_rD, i24_rA, i24_rB is i24_uimm0_3 = 3 & i24_rD & i24_rA & i24_rB { i24_rD = i24_rA * i24_rB; }
-		:bn.add  i24_rD, i24_rA, i24_rB is i24_uimm0_3 = 4 & i24_rD & i24_rA & i24_rB { i24_rD = i24_rA + i24_rB; }
-		:bn.sub  i24_rD, i24_rA, i24_rB is i24_uimm0_3 = 5 & i24_rD & i24_rA & i24_rB { i24_rD = i24_rA - i24_rB; }
-		:bn.subb i24_rD, i24_rA, i24_rB is i24_uimm0_3 = 6 & i24_rD & i24_rA & i24_rB { i24_rD = i24_rA - i24_rB; } # TODO
-		:bn.addc i24_rD, i24_rA, i24_rB is i24_uimm0_3 = 7 & i24_rD & i24_rA & i24_rB { i24_rD = i24_rA + i24_rB; } # TODO
+		:bn.add  i24_rD, i24_rA, i24_rB is i24_uimm0_3 = 4 & i24_rD & i24_rA & i24_rB { CY = carry(i24_rA, i24_rB); i24_rD = i24_rA + i24_rB; }
+		:bn.sub  i24_rD, i24_rA, i24_rB is i24_uimm0_3 = 5 & i24_rD & i24_rA & i24_rB { CY = i24_rA < i24_rB; i24_rD = i24_rA - i24_rB; }
+		:bn.subb i24_rD, i24_rA, i24_rB is i24_uimm0_3 = 6 & i24_rD & i24_rA & i24_rB { subBorrow(i24_rD, i24_rA, i24_rB); }
+		:bn.addc i24_rD, i24_rA, i24_rB is i24_uimm0_3 = 7 & i24_rD & i24_rA & i24_rB { addCarry(i24_rD, i24_rA, i24_rB); }
 	}
 
 	# verified on hw
@@ -300,12 +315,12 @@ with : i24_decoder = 0 | i24_decoder = 1 | i24_decoder = 2 | i24_decoder = 3 {
 	        <choose_rA>
 	        i24_rD = i24_rA;
 		}
-		:bn.cmov_1 i24_rD, i24_rA, i24_rB is i24_uimm0_3 = 1 & i24_rD & i24_rA & i24_rB {
-			if (F) goto <choose_rA>;
+		:bn.cmovir i24_rD, i24_simm8_5, i24_rB is i24_uimm0_3 = 1 & i24_rD & i24_simm8_5 & i24_rB {
+			if (F) goto <choose_imm>;
 	        i24_rD = i24_rB;
 	        goto inst_next;
-	        <choose_rA>
-	        i24_rD = i24_rA;
+	        <choose_imm>
+	        i24_rD = i24_simm8_5;
 		}
 		:bn.cmovsi_2 i24_rD, i24_rA, i24_simm3_5 is i24_uimm0_3 = 2 & i24_rD & i24_rA & i24_simm3_5 {
 			if (F) goto <choose_rA>;
@@ -331,11 +346,11 @@ with : i24_decoder = 0 | i24_decoder = 1 | i24_decoder = 2 | i24_decoder = 3 {
 		:bn.srli i24_rD, i24_rA, i24_uimm3_5 is i24_uimm0_3 = 1 & i24_rD & i24_rA & i24_uimm3_5 { i24_rD = i24_rA >> i24_uimm3_5; }
 		:bn.srai i24_rD, i24_rA, i24_uimm3_5 is i24_uimm0_3 = 2 & i24_rD & i24_rA & i24_uimm3_5 { i24_rD = i24_rA s>> i24_uimm3_5; }
 		:bn.rori i24_rD, i24_rA, i24_uimm3_5 is i24_uimm0_3 = 3 & i24_rD & i24_rA & i24_uimm3_5 { i24_rD = i24_rA >> i24_uimm3_5 | i24_rA << (32 - i24_uimm3_5); }
-		:bn.sll i24_rD, i24_rA, i24_rB is i24_uimm0_3 = 4 & i24_rD & i24_rA & i24_rB { i24_rD = i24_rA << i24_rB; }
+		:bn.sll i24_rD, i24_rA, i24_rB is i24_uimm0_3 = 4 & i24_rD & i24_rA & i24_rB { i24_rD = i24_rA << (i24_rB & 31); }
 		
-		:bn.srl i24_rD, i24_rA, i24_rB is i24_uimm0_3 = 5 & i24_rD & i24_rA & i24_rB { i24_rD = i24_rA >> i24_rB; }
-		:bn.sra i24_rD, i24_rA, i24_rB is i24_uimm0_3 = 6 & i24_rD & i24_rA & i24_rB { i24_rD = i24_rA s>> i24_rB; }
-		:bn.ror i24_rD, i24_rA, i24_rB is i24_uimm0_3 = 7 & i24_rD & i24_rA & i24_rB { i24_rD = i24_rA >> i24_rB | i24_rA << (32 - i24_rB); }
+		:bn.srl i24_rD, i24_rA, i24_rB is i24_uimm0_3 = 5 & i24_rD & i24_rA & i24_rB { i24_rD = i24_rA >> (i24_rB & 31); }
+		:bn.sra i24_rD, i24_rA, i24_rB is i24_uimm0_3 = 6 & i24_rD & i24_rA & i24_rB { i24_rD = i24_rA s>> (i24_rB & 31); }
+		:bn.ror i24_rD, i24_rA, i24_rB is i24_uimm0_3 = 7 & i24_rD & i24_rA & i24_rB { local n = i24_rB & 31; i24_rD = i24_rA >> n | i24_rA << (32 - n); }
 	}
 
 	:bn.ori i24_rD, i24_rA, i24_iK is i24_opcode = 0x14 & i24_rD & i24_rA & i24_iK { i24_rD = i24_rA | i24_iK; }
@@ -361,7 +376,7 @@ with : i24_decoder = 0 | i24_decoder = 1 | i24_decoder = 2 | i24_decoder = 3 {
 			}
 			:bn.op17_A i24_rD, i24_rA is i24_uimm1_4 = 0x5 & i24_rD & i24_rA {  }
 			:bn.op17_C i24_rD, i24_rA is i24_uimm1_4 = 0x6 & i24_rD & i24_rA {  }
-			:bn.op17_E i24_rD, i24_rA is i24_uimm1_4 = 0x7 & i24_rD & i24_rA {  }
+			:bn.clz i24_rD, i24_rA is i24_uimm1_4 = 0x7 & i24_rD & i24_rA { i24_rD = lzcount(i24_rA) - 33 * zext(i24_rA == 0); } # 0 gives -1 in the vendor simulator
 			:bn.op17_10 i24_rD, i24_rA is i24_uimm1_4 = 0x8 & i24_rD & i24_rA {  }
 			:bn.op17_12 i24_rD, i24_rA is i24_uimm1_4 = 0x9 & i24_rD & i24_rA {  }
 			:bn.op17_14 i24_rD, i24_rA is i24_uimm1_4 = 0xA & i24_rD & i24_rA {  }
@@ -374,26 +389,26 @@ with : i24_decoder = 0 | i24_decoder = 1 | i24_decoder = 2 | i24_decoder = 3 {
 
 		# Verified on hw
 		with : i24_bit0 = 0x1 {
-			:bn.sfeqi i24_rD, i24_uimm5_8 is i24_uimm1_4 = 0x0 & i24_rD & i24_uimm5_8 { F = i24_rD == i24_uimm5_8; }
+			:bn.sfeqi i24_rD, i24_simm5_8 is i24_uimm1_4 = 0x0 & i24_rD & i24_simm5_8 { F = i24_rD == i24_simm5_8; }
 			:bn.op17_3 i24_rD, i24_rA is i24_uimm1_4 = 0x1 & i24_rD & i24_rA { F = i24_rD == i24_rA; } # invalid? hangs on hw
 			
 			:bn.sfeq i24_rD, i24_rA is i24_uimm1_4 = 0x2 & i24_rD & i24_rA { F = i24_rD == i24_rA; }
 			:bn.op17_7 i24_rD, i24_rA is i24_uimm1_4 = 0x3 & i24_rD & i24_rA { F = i24_rD == i24_rA; } # invalid?
 			
-			:bn.sfnei i24_rD, i24_uimm5_8 is i24_uimm1_4 = 0x4 & i24_rD & i24_uimm5_8 { F = i24_rD != i24_uimm5_8; }
+			:bn.sfnei i24_rD, i24_simm5_8 is i24_uimm1_4 = 0x4 & i24_rD & i24_simm5_8 { F = i24_rD != i24_simm5_8; }
 			:bn.op17_B i24_rD, i24_rA is i24_uimm1_4 = 0x5 & i24_rD & i24_rA { F = i24_rD != i24_rA; } # invalid?
 			
 			:bn.sfne i24_rD, i24_rA is i24_uimm1_4 = 0x6 & i24_rD & i24_rA { F = i24_rD != i24_rA; } # TODO
 			:bn.op17_F i24_rD, i24_rA is i24_uimm1_4 = 0x7 & i24_rD & i24_rA { F = i24_rD != i24_rA; } # invalid?
 			
 			:bn.sflesi i24_rD, i24_simm5_8 is i24_uimm1_4 = 0x8 & i24_rD & i24_simm5_8 { F = i24_rD s<= i24_simm5_8; }
-			:bn.sfleui i24_rD, i24_uimm5_8 is i24_uimm1_4 = 0x9 & i24_rD & i24_uimm5_8 { F = i24_rD <= i24_uimm5_8; }
+			:bn.sfleui i24_rD, i24_simm5_8 is i24_uimm1_4 = 0x9 & i24_rD & i24_simm5_8 { F = i24_rD <= i24_simm5_8; }
 			
 			:bn.sfles i24_rD, i24_rA is i24_uimm1_4 = 0xA & i24_rD & i24_rA { F = i24_rD s<= i24_rA; }
 			:bn.sfleu i24_rD, i24_rA is i24_uimm1_4 = 0xB & i24_rD & i24_rA { F = i24_rD <= i24_rA; }
 			
 			:bn.sfgtsi i24_rD, i24_simm5_8 is i24_uimm1_4 = 0xC & i24_rD & i24_simm5_8 { F = i24_rD s> i24_simm5_8; }
-			:bn.sfgtui i24_rD, i24_uimm5_8 is i24_uimm1_4 = 0xD & i24_rD & i24_uimm5_8 { F = i24_rD > i24_uimm5_8; }
+			:bn.sfgtui i24_rD, i24_simm5_8 is i24_uimm1_4 = 0xD & i24_rD & i24_simm5_8 { F = i24_rD > i24_simm5_8; }
 			
 			:bn.sfgts i24_rD, i24_rA is i24_uimm1_4 = 0xE & i24_rD & i24_rA { F = i24_rD s> i24_rA; } # TODO
 			:bn.sfgtu i24_rD, i24_rA is i24_uimm1_4 = 0xF & i24_rD & i24_rA { F = i24_rD > i24_rA; }
@@ -432,20 +447,20 @@ with : i32_decoder = 5 | i32_decoder = 6 | i32_decoder = 7 {
 	with : i32_opcode = 0x30 {
 		# verified on hw
 		with : i32_bit0 = 0x0 {
-			:bg.sfeqi i32_rD, i32_uimm5_16 is i32_uimm1_3 = 0x0 & i32_rD & i32_uimm5_16 { F = i32_rD == i32_uimm5_16; }
+			:bg.sfeqi i32_rD, i32_simm5_16 is i32_uimm1_3 = 0x0 & i32_rD & i32_simm5_16 { F = i32_rD == i32_simm5_16; }
 			
 			# verified on hw, hangs?
 			:bg.opcode_30_2 i32_rD, i32_uimm5_16 is i32_uimm1_3 = 0x1 & i32_rD & i32_uimm5_16 { F = i32_rD == i32_uimm5_16; }
 			
-			:bg.sfnei i32_rD, i32_uimm5_16 is i32_uimm1_3 = 0x2 & i32_rD & i32_uimm5_16 { F = i32_rD != i32_uimm5_16; }
+			:bg.sfnei i32_rD, i32_simm5_16 is i32_uimm1_3 = 0x2 & i32_rD & i32_simm5_16 { F = i32_rD != i32_simm5_16; }
 
 			# verified on hw, hangs
 			:bg.opcode_30_6 i32_rD, i32_uimm5_16 is i32_uimm1_3 = 0x3 & i32_rD & i32_uimm5_16 { F = i32_rD == i32_uimm5_16; }
 
 			:bg.sflesi i32_rD, i32_simm5_16 is i32_uimm1_3 = 0x4 & i32_rD & i32_simm5_16 { F = i32_rD s<= i32_simm5_16; }
-			:bg.sfleui i32_rD, i32_uimm5_16 is i32_uimm1_3 = 0x5 & i32_rD & i32_uimm5_16 { F = i32_rD <= i32_uimm5_16; }
+			:bg.sfleui i32_rD, i32_simm5_16 is i32_uimm1_3 = 0x5 & i32_rD & i32_simm5_16 { F = i32_rD <= i32_simm5_16; }
 			:bg.sfgtsi i32_rD, i32_simm5_16 is i32_uimm1_3 = 0x6 & i32_rD & i32_simm5_16 { F = i32_rD s> i32_simm5_16; }
-			:bg.sfgti i32_rD, i32_uimm5_16 is i32_uimm1_3 = 0x7 & i32_rD & i32_uimm5_16 { F = i32_rD > i32_uimm5_16; }
+			:bg.sfgtui i32_rD, i32_simm5_16 is i32_uimm1_3 = 0x7 & i32_rD & i32_simm5_16 { F = i32_rD > i32_simm5_16; }
 		}
 		with : i32_bit0 = 0x1 {
 			:bg.movhi i32_rD, i32_uimm5_16 is i32_uimm1_3 = 0x0 & i32_rD & i32_uimm5_16 { i32_rD = i32_uimm5_16 << 16; }
@@ -473,18 +488,18 @@ with : i32_decoder = 5 | i32_decoder = 6 | i32_decoder = 7 {
 	:bg.andi i32_rD, i32_rA, i32_uimm0_16 is i32_opcode = 0x31 & i32_rD & i32_rA & i32_uimm0_16 { i32_rD = i32_rA & i32_uimm0_16; }
 	:bg.ori i32_rD, i32_rA, i32_uimm0_16 is i32_opcode = 0x32 & i32_rD & i32_rA & i32_uimm0_16 { i32_rD = i32_rA | i32_uimm0_16; }
 	
-	:bg.muli_maybe i32_rD, i32_rA, i32_simm0_16 is i32_opcode = 0x33 & i32_rD & i32_rA & i32_simm0_16 { i32_rD = i32_rA * i32_simm0_16; }
+	:bg.muli i32_rD, i32_rA, i32_simm0_16 is i32_opcode = 0x33 & i32_rD & i32_rA & i32_simm0_16 { i32_rD = i32_rA * i32_simm0_16; }
 
 	# Verified on hw
 	with : i32_opcode = 0x34 {
 		:bg.blesi i32_rD,i32_simm16_5,i32_rel_simm3_13 is i32_uimm0_3 = 0 & i32_rD & i32_simm16_5 & i32_rel_simm3_13 {
 			if (i32_rD s<= i32_simm16_5) goto i32_rel_simm3_13;
 		}
-		:bg.bleui i32_rD,i32_uimm16_5,i32_rel_simm3_13 is i32_uimm0_3 = 1 & i32_rD & i32_uimm16_5 & i32_rel_simm3_13 {
-			if (i32_rD <= i32_uimm16_5) goto i32_rel_simm3_13;
+		:bg.bleui i32_rD,i32_simm16_5,i32_rel_simm3_13 is i32_uimm0_3 = 1 & i32_rD & i32_simm16_5 & i32_rel_simm3_13 {
+			if (i32_rD <= i32_simm16_5) goto i32_rel_simm3_13;
 		}
-		:bg.beqi i32_rD,i32_uimm16_5,i32_rel_simm3_13 is i32_uimm0_3 = 2 & i32_rD & i32_uimm16_5 & i32_rel_simm3_13 {
-			if (i32_rD == i32_uimm16_5) goto i32_rel_simm3_13;
+		:bg.beqi i32_rD,i32_simm16_5,i32_rel_simm3_13 is i32_uimm0_3 = 2 & i32_rD & i32_simm16_5 & i32_rel_simm3_13 {
+			if (i32_rD == i32_simm16_5) goto i32_rel_simm3_13;
 		}
 		# invalid? hangs on hw. bg.bequi? 
 		:bg.011i i32_rD,i32_uimm16_5,i32_rel_simm3_13 is i32_uimm0_3 = 3 & i32_rD & i32_uimm16_5 & i32_rel_simm3_13 {
@@ -494,11 +509,11 @@ with : i32_decoder = 5 | i32_decoder = 6 | i32_decoder = 7 {
 		:bg.bgtsi i32_rD,i32_simm16_5,i32_rel_simm3_13 is i32_uimm0_3 = 4 & i32_rD & i32_simm16_5 & i32_rel_simm3_13 {
 			if (i32_rD s> i32_simm16_5) goto i32_rel_simm3_13; # TODO
 		}
-		:bg.bgtui i32_rD,i32_uimm16_5,i32_rel_simm3_13 is i32_uimm0_3 = 5 & i32_rD & i32_uimm16_5 & i32_rel_simm3_13 {
-			if (i32_rD > i32_uimm16_5) goto i32_rel_simm3_13;
+		:bg.bgtui i32_rD,i32_simm16_5,i32_rel_simm3_13 is i32_uimm0_3 = 5 & i32_rD & i32_simm16_5 & i32_rel_simm3_13 {
+			if (i32_rD > i32_simm16_5) goto i32_rel_simm3_13;
 		}
-		:bg.bnei i32_rD,i32_uimm16_5,i32_rel_simm3_13 is i32_uimm0_3 = 6 & i32_rD & i32_uimm16_5 & i32_rel_simm3_13 {
-			if (i32_rD != i32_uimm16_5) goto i32_rel_simm3_13;
+		:bg.bnei i32_rD,i32_simm16_5,i32_rel_simm3_13 is i32_uimm0_3 = 6 & i32_rD & i32_simm16_5 & i32_rel_simm3_13 {
+			if (i32_rD != i32_simm16_5) goto i32_rel_simm3_13;
 		}
 		# Invalid? hangs on hw. bg.bneui?
 		:bg.b111i i32_rD,i32_uimm16_5,i32_rel_simm3_13 is i32_uimm0_3 = 7 & i32_rD & i32_uimm16_5 & i32_rel_simm3_13 {
@@ -511,7 +526,7 @@ with : i32_decoder = 5 | i32_decoder = 6 | i32_decoder = 7 {
 		:bg.bles i32_rD,i32_rA,i32_rel_simm3_13 is i32_uimm0_3 = 0 & i32_rD & i32_rA & i32_rel_simm3_13 {
 			if (i32_rD s<= i32_rA) goto i32_rel_simm3_13;
 		}
-		:bg.ble i32_rD,i32_rA,i32_rel_simm3_13 is i32_uimm0_3 = 1 & i32_rD & i32_rA & i32_rel_simm3_13 {
+		:bg.bleu i32_rD,i32_rA,i32_rel_simm3_13 is i32_uimm0_3 = 1 & i32_rD & i32_rA & i32_rel_simm3_13 {
 			if (i32_rD <= i32_rA) goto i32_rel_simm3_13;
 		}
 		:bg.beq i32_rD,i32_rA,i32_rel_simm3_13 is i32_uimm0_3 = 2 & i32_rD & i32_rA & i32_rel_simm3_13 {
@@ -524,7 +539,7 @@ with : i32_decoder = 5 | i32_decoder = 6 | i32_decoder = 7 {
 		:bg.bgts i32_rD,i32_rA,i32_rel_simm3_13 is i32_uimm0_3 = 4 & i32_rD & i32_rA & i32_rel_simm3_13 {
 			if (i32_rD s> i32_rA) goto i32_rel_simm3_13;
 		}
-		:bg.bgt i32_rD,i32_rA,i32_rel_simm3_13 is i32_uimm0_3 = 5 & i32_rD & i32_rA & i32_rel_simm3_13 {
+		:bg.bgtu i32_rD,i32_rA,i32_rel_simm3_13 is i32_uimm0_3 = 5 & i32_rD & i32_rA & i32_rel_simm3_13 {
 			if (i32_rD > i32_rA) goto i32_rel_simm3_13;
 		}
 		:bg.bne i32_rD,i32_rA,i32_rel_simm3_13 is i32_uimm0_3 = 6 & i32_rD & i32_rA & i32_rel_simm3_13 {
@@ -535,7 +550,7 @@ with : i32_decoder = 5 | i32_decoder = 6 | i32_decoder = 7 {
 		}
 	}
 
-	:bg.xori i32_rD, i32_rA, i32_uimm0_16 is i32_opcode = 0x36 & i32_rD & i32_rA & i32_uimm0_16 { i32_rD = i32_rA ^ i32_uimm0_16; }
+	:bg.xori i32_rD, i32_rA, i32_simm0_16 is i32_opcode = 0x36 & i32_rD & i32_rA & i32_simm0_16 { i32_rD = i32_rA ^ i32_simm0_16; }
 	:bg.addci_maybe i32_rD, i32_rA, i32_simm0_16 is i32_opcode = 0x37 & i32_rD & i32_rA & i32_simm0_16 { fullAdd(i32_rD, i32_rA, i32_simm0_16); }
 
     with : i32_opcode = 0x38 {
@@ -543,7 +558,7 @@ with : i32_decoder = 5 | i32_decoder = 6 | i32_decoder = 7 {
     }
     with : i32_opcode = 0x39 {
         :bg.jal i32_rel_simm1_25 is i32_bit0 = 0 & i32_rel_simm1_25 { 
-	        r9 = inst_next + 4;
+	        r9 = inst_next;
 		    call i32_rel_simm1_25;
 		}
 		:bg.j i32_rel_simm1_25 is i32_bit0 = 1 & i32_rel_simm1_25 { goto i32_rel_simm1_25; }
@@ -551,7 +566,7 @@ with : i32_decoder = 5 | i32_decoder = 6 | i32_decoder = 7 {
 		#:bg.opcode_39 i32_rD is i32_rD {}
     }
     with : i32_opcode = 0x3A {
-        :bg.lhs i32_rD, i32_simm1_15_shifted1(i32_rA) is i32_bit0 = 0 & i32_simm1_15 & i32_rA & i32_rD [ i32_simm1_15_shifted1 = i32_simm1_15 << 1; ] { i32_rD[0,16] = 0; i32_rD[16,16] =  sext(*:2 (i32_rA+i32_simm1_15_shifted1)); }
+        :bg.lhs i32_rD, i32_simm1_15_shifted1(i32_rA) is i32_bit0 = 0 & i32_simm1_15 & i32_rA & i32_rD [ i32_simm1_15_shifted1 = i32_simm1_15 << 1; ] { i32_rD = sext(*:2 (i32_rA+i32_simm1_15_shifted1)); }
 		:bg.lhz i32_rD, i32_simm1_15_shifted1(i32_rA) is i32_bit0 = 1 & i32_simm1_15 & i32_rA & i32_rD [ i32_simm1_15_shifted1 = i32_simm1_15 << 1; ] { i32_rD[0,16] = 0; i32_rD[16,16] = zext(*:2 (i32_rA+i32_simm1_15_shifted1)); }
     }
     with : i32_opcode = 0x3B {
@@ -559,12 +574,12 @@ with : i32_decoder = 5 | i32_decoder = 6 | i32_decoder = 7 {
     		*:4 (i32_rA+i32_simm2_14_shifted2) = i32_rD;
     	}
     	:bg.sw_1 i32_simm2_14_shifted2(i32_rA),i32_rD, is i32_uimm0_2 = 1 & i32_rD & i32_rA & i32_simm2_14 [ i32_simm2_14_shifted2 = i32_simm2_14 << 2; ] { 
-    		*:4 (i32_rA+i32_simm2_14_shifted2) = i32_rD;
+    		*:2 (i32_rA+i32_simm2_14_shifted2) = i32_rD[16,16];
     	}
     	:bg.lwz i32_rD,i32_simm2_14_shifted2(i32_rA), is i32_uimm0_2 = 2 & i32_rD & i32_rA & i32_simm2_14 [ i32_simm2_14_shifted2 = i32_simm2_14 << 2; ] { 
     		i32_rD = *:4 (i32_rA+i32_simm2_14_shifted2);
     	}
-    	:bg.sh i32_simm2_14_shifted1(i32_rA),i32_rD, is i32_uimm0_2 = 3 & i32_rD & i32_rA & i32_simm2_14 [ i32_simm2_14_shifted1 = i32_simm2_14 << 2; ] { 
+    	:bg.sh i32_simm2_14_shifted1(i32_rA),i32_rD, is i32_uimm0_2 = 3 & i32_rD & i32_rA & i32_simm2_14 [ i32_simm2_14_shifted1 = (i32_simm2_14 << 2) + 2; ] { 
     		*:2 (i32_rA+i32_simm2_14_shifted1) = i32_rD[16,16];
     	}
     }
@@ -579,47 +594,14 @@ with : i32_decoder = 5 | i32_decoder = 6 | i32_decoder = 7 {
     	:bg.flush_line i32_uimm6_10(i32_rA), i32_uimm4_2 is i32_uimm21_5 = 0x0 & i32_uimm0_4 = 0x6 & i32_rA & i32_uimm6_10 & i32_uimm4_2 {  }
     	:bg.invalidate_line i32_uimm6_10(i32_rA), i32_uimm4_2 is i32_uimm21_5 = 0x0 & i32_uimm0_4 = 0x7 & i32_rA & i32_uimm6_10 & i32_uimm4_2 {  }
 
-    	:bg.opcode_3D_1 i32_rA, i32_uimm6_10 is i32_uimm21_5 = 0x1 & i32_rA & i32_uimm6_10 {  }
-    	:bg.opcode_3D_2 i32_rA, i32_uimm6_10 is i32_uimm21_5 = 0x2 & i32_rA & i32_uimm6_10 {  }
-    	:bg.opcode_3D_3 i32_rA, i32_uimm6_10 is i32_uimm21_5 = 0x3 & i32_rA & i32_uimm6_10 {  }
-    	:bg.opcode_3D_4 i32_rA, i32_uimm6_10 is i32_uimm21_5 = 0x4 & i32_rA & i32_uimm6_10 {  }
-    	:bg.opcode_3D_5 i32_rA, i32_uimm6_10 is i32_uimm21_5 = 0x5 & i32_rA & i32_uimm6_10 {  }
-    	:bg.opcode_3D_6 i32_rA, i32_uimm6_10 is i32_uimm21_5 = 0x6 & i32_rA & i32_uimm6_10 {  }
-    	:bg.opcode_3D_7 i32_rA, i32_uimm6_10 is i32_uimm21_5 = 0x7 & i32_rA & i32_uimm6_10 {  }
-    	:bg.opcode_3D_8 i32_rA, i32_uimm6_10 is i32_uimm21_5 = 0x8 & i32_rA & i32_uimm6_10 {  }
-    	:bg.opcode_3D_9 i32_rA, i32_uimm6_10 is i32_uimm21_5 = 0x9 & i32_rA & i32_uimm6_10 {  }
-    	:bg.opcode_3D_A i32_rA, i32_uimm6_10 is i32_uimm21_5 = 0xA & i32_rA & i32_uimm6_10 {  }
-    	:bg.opcode_3D_B i32_rA, i32_uimm6_10 is i32_uimm21_5 = 0xB & i32_rA & i32_uimm6_10 {  }
-    	:bg.opcode_3D_C i32_rA, i32_uimm6_10 is i32_uimm21_5 = 0xC & i32_rA & i32_uimm6_10 {  }
-    	:bg.opcode_3D_D i32_rA, i32_uimm6_10 is i32_uimm21_5 = 0xD & i32_rA & i32_uimm6_10 {  }
-    	:bg.opcode_3D_E i32_rA, i32_uimm6_10 is i32_uimm21_5 = 0xE & i32_rA & i32_uimm6_10 {  }
-    	:bg.opcode_3D_F i32_rA, i32_uimm6_10 is i32_uimm21_5 = 0xF & i32_rA & i32_uimm6_10 {  }
-
-    	:bg.opcode_3D_10 i32_rA, i32_uimm6_10 is i32_uimm21_5 = 0x10 & i32_rA & i32_uimm6_10 {  }
-    	:bg.opcode_3D_11 i32_rA, i32_uimm6_10 is i32_uimm21_5 = 0x11 & i32_rA & i32_uimm6_10 {  }
-    	:bg.opcode_3D_12 i32_rA, i32_uimm6_10 is i32_uimm21_5 = 0x12 & i32_rA & i32_uimm6_10 {  }
-    	:bg.opcode_3D_13 i32_rA, i32_uimm6_10 is i32_uimm21_5 = 0x13 & i32_rA & i32_uimm6_10 {  }
-    	:bg.opcode_3D_14 i32_rA, i32_uimm6_10 is i32_uimm21_5 = 0x14 & i32_rA & i32_uimm6_10 {  }
-    	:bg.opcode_3D_15 i32_rA, i32_uimm6_10 is i32_uimm21_5 = 0x15 & i32_rA & i32_uimm6_10 {  }
-    	:bg.opcode_3D_16 i32_rA, i32_uimm6_10 is i32_uimm21_5 = 0x16 & i32_rA & i32_uimm6_10 {  }
-    	:bg.opcode_3D_17 i32_rA, i32_uimm6_10 is i32_uimm21_5 = 0x17 & i32_rA & i32_uimm6_10 {  }
-    	:bg.opcode_3D_18 i32_rA, i32_uimm6_10 is i32_uimm21_5 = 0x18 & i32_rA & i32_uimm6_10 {  }
-    	:bg.opcode_3D_19 i32_rA, i32_uimm6_10 is i32_uimm21_5 = 0x19 & i32_rA & i32_uimm6_10 {  }
-    	:bg.opcode_3D_1A i32_rA, i32_uimm6_10 is i32_uimm21_5 = 0x1A & i32_rA & i32_uimm6_10 {  }
-    	:bg.opcode_3D_1B i32_rA, i32_uimm6_10 is i32_uimm21_5 = 0x1B & i32_rA & i32_uimm6_10 {  }
-    	:bg.opcode_3D_1C i32_rA, i32_uimm6_10 is i32_uimm21_5 = 0x1C & i32_rA & i32_uimm6_10 {  }
-    	:bg.opcode_3D_1D i32_rA, i32_uimm6_10 is i32_uimm21_5 = 0x1D & i32_rA & i32_uimm6_10 {  }
-    	:bg.opcode_3D_1E i32_rA, i32_uimm6_10 is i32_uimm21_5 = 0x1E & i32_rA & i32_uimm6_10 {  }
-    	:bg.opcode_3D_1F i32_rA, i32_uimm6_10 is i32_uimm21_5 = 0x1F & i32_rA & i32_uimm6_10 {  }
-
-        :bg.opcode_3D i32_rD is i32_rD {}
+    	:bg.lbs i32_rD, i32_mB is i32_rD & i32_mB { i32_rD = sext(*:1 i32_mB); }
     }
     :bg.sbz i32_mB, i32_rD is i32_opcode = 0x3E & i32_rD & i32_mB { 
     	*:1 i32_mB = i32_rD[24,8];
     }
 
     # OP_R2_BG_ADDI_PFX 0x3F
-    :bg.addi i32_rD, i32_rA, i32_simm0_16 is i32_opcode = 0x3F & i32_rD & i32_rA & i32_simm0_16 { i32_rD = i32_rA + i32_simm0_16; }
+    :bg.addi i32_rD, i32_rA, i32_simm0_16 is i32_opcode = 0x3F & i32_rD & i32_rA & i32_simm0_16 { local imm:4 = i32_simm0_16; CY = carry(i32_rA, imm); i32_rD = i32_rA + imm; }
 
 }
 
