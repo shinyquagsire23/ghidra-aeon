@@ -95,7 +95,7 @@ i24_mB: i24_simm0_8(i24_rA) is i24_simm0_8 & i24_rA {
     export ea;
 }
 
-i24_mB_2: offs(i24_rA) is i24_simm0_8 & i24_rA [offs = i24_simm0_8 & 0xFE; ]{
+i24_mB_2: offs(i24_rA) is i24_simm0_8 & i24_rA [offs = (i24_simm0_8 >> 1) << 1; ]{
     local ea = i24_rA + offs;
     export ea;
 }
@@ -551,7 +551,7 @@ with : i32_decoder = 5 | i32_decoder = 6 | i32_decoder = 7 {
 		#:bg.opcode_39 i32_rD is i32_rD {}
     }
     with : i32_opcode = 0x3A {
-        :bg.lhs i32_rD, i32_simm1_15_shifted1(i32_rA) is i32_bit0 = 0 & i32_simm1_15 & i32_rA & i32_rD [ i32_simm1_15_shifted1 = i32_simm1_15 << 1; ] { i32_rD[0,16] = 0; i32_rD[16,16] =  sext(*:2 (i32_rA+i32_simm1_15_shifted1)); }
+        :bg.lhs i32_rD, i32_simm1_15_shifted1(i32_rA) is i32_bit0 = 0 & i32_simm1_15 & i32_rA & i32_rD [ i32_simm1_15_shifted1 = i32_simm1_15 << 1; ] { i32_rD = sext(*:2 (i32_rA+i32_simm1_15_shifted1)); }
 		:bg.lhz i32_rD, i32_simm1_15_shifted1(i32_rA) is i32_bit0 = 1 & i32_simm1_15 & i32_rA & i32_rD [ i32_simm1_15_shifted1 = i32_simm1_15 << 1; ] { i32_rD[0,16] = 0; i32_rD[16,16] = zext(*:2 (i32_rA+i32_simm1_15_shifted1)); }
     }
     with : i32_opcode = 0x3B {
